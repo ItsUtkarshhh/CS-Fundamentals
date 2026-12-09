@@ -1,4 +1,4 @@
 public enum SpotStatus {
-    BOOKED,
-    FREE
+    AVAILABLE,
+    OCCUPIED
 }

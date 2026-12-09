@@ -1,4 +1,4 @@
 public enum SpotType {
-    CAR,
-    BIKE
+    CAR_SPOT,
+    BIKE_SPOT
 }

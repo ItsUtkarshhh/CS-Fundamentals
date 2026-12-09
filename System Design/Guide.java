@@ -15,65 +15,76 @@
 // Step 11 : Implementation & Verification : Write code, test scenarios, review trade offs & refactor accordingly
 
 // ---------------------------------------------------- Parking Lot System ---------------------------------------------------->
-// Step 1 : Problem Understanding : We need to design a parking lot system, suppose for a supermarket where there can be many different types of vehicles coming & going.
-//                                : At the entry gate vehicle will recieve a ticket & time tracking will be done & during exit the final cost/money will be calculated based on amount of time spent & payment will be made
-//                                : Multi-floor structure with multiple entry and exit gates, each floor having multiple spots. Supports two vehicle types (Car, Bike) mapped 1-to-1 to dedicated spot types (CarSpot, BikeSpot).
-//        : Boundaries : No dynamic space optimization (e.g., fitting bikes into car spots), no pre-booking/reservations, no EV charging, and in-memory persistence only.
+// Step 1 : Problem Understanding : Think of parking lot system as a combination of different actors, objects & flows working together. And this whole process is being overlooked by a single system class which behaves like a orchestrator and runner class. And then client side is simply using those orchestrated flows and calling their functions
+//                                : The driver arrived at the entry gate with the vehicle!
+//                                : It triggers the parking lot system to find a vacant parking spot in the available buildings!
+//                                : The moment the first free spot is found, that spot will be marked OCCUPIED and a ticket will be generated with some identification content! which may include some details like vehicle number, spot number, timestamp and more.
+//                                : Now while exiting the parking lot system the driver will again arrive at the exit gate! And there again the parking lot system will trigger the exit process for that vehicle viewing its ticket... which will first calculate the time spent vehicle spend inside the parking lot.
+//                                : After calculation, it will calculate the total cost/charge for that ticket. And then ask the driver to proceed with the payment! And once the payment is done! THen simply that valid spot will be again FREE and driver can leave!
 
-// Step 2 : Requirement Gathering : Actors : Customer/Driver - Enters, parks, pays, and exits.
-//                                         : Parking Manager / Admin - Configures floors, spots, and pricing rates.
-//                                         : Payment Provider (External System) : Processes the parking fee payment.
-//                                : Functional Requirements & Use Cases : Admin Setup : Manager can add/remove floors, parking spots, and entry/exit gates.
-//                                                                      : Vehicle Entry : System checks spot availability for the vehicle type (Car or Bike), assigns a spot, marks it occupied, and generates a Ticket with entry timestamp.
-//                                                                      : Live Display : System displays available spot counts per floor/spot type.
-//                                                                      : Vehicle Exit & Payment : Customer scans ticket at exit gate -> System calculates fee based on duration & vehicle type -> Payment Provider processes payment -> System frees the spot and opens the exit gate.
-//                                : Non-Functional Requirements : Concurrency / Thread-Safety : Two vehicles entering simultaneously at different gates must never get assigned the exact same spot.
-//                                                              : Extensibility : Easy to add new vehicle types (e.g., Truck, EV) or new pricing rules (e.g., WeekendPricing, FlatRate) later without rewriting core code.
-//                                                              : Accuracy : Spot availability counts must stay consistent with actual occupied spots.
+// Step 2 : Requirement Gathering : Functional Requirement : Vehicle arrived -> vehicle number & type got scanned at the entry gate -> availability of parking spots for that vehicle type got checked in multiple buildings -> moment the first available parking spot found (driver got notified) and further process executed -> vehicle number, parking spot number, vehicle type, parking spot type, entry time, exit time & ticket ID is generated and printed
+//                                                         : One hard copy is provided to the driver & one got stored into the system using a hashmap with vehicle number as the key & ticketID as the value -> the parking spot is marked occupied
+//                                                         : Now, after some time driver arrived at the exit gate -> vehicle number got scanned -> ticket Id is fetched though the hashmap -> final cost is calculated using the exit - entry time -> driver is asked to pay the amount -> once payment done -> parking spot got marked FREE/AVAILABLE
+//                                                         : Core Features : Vehicle number & vehicle type gets scanned at the entry gate
+//                                                                         : Algorithm to check for the available spots for requirement
+//                                                                         : Ticket generation system with the details
+//                                                                         : Vehicle number scanned at the exit gate & ticket fetched
+//                                                                         : Ticket validation system during exit
+//                                                                         : Final price calculation
+//                                                                         : Payment provider during exit
+//                                                                         : Ticket revocation system
+//                                                                         : Freeup that occupied spot
+//                                 : Non Functional Requirement : Follow the SRP & OCP
+//                                                              : Good Extensibility & Maintainability
+//                                                              : Good concurrency control & edge case handling
+//                                                              : Clean code
+//                                                              : Multi threading enabled code
+//                                                              : Consistency
 
-// Step 3 : Domain Modelling : Entities : Class : Parking Manager, Parking Building, Floors, Parking Spots, Entry Gate & Exit Gate
-//                                      : Interface : Payment Provider
-//                                      : Abstract Class : Vehicles & Building Gate
-//                                      : Enum : Spot Type, Vehicle Type
-//                           : Parking Building : Attributes : buiding number, list of building floors, list of building gates
-//                                              : Behaviours : getTotalCapacity(), addFloor(), removeFloor(), addGate(), remoteGate()
-//                           : Building Gate : Attributes : gate number, parking manager
-//                           : Entry Gate : Attributes : None
-//                                        : Behaviour : enterVehicle()
-//                           : Exit Gate : Attributes : payment provider
-//                                       : Behaviour : pay()
-//                           : Payment Provider : Behaviour : processPayment()
-//                           : Floors : Attributes : building number, floor number, list of parking spots
-//                                    : Behaviours : getFloorCapacity(), addParkingSpots(), removeParkingSpots()
-//                           : Parking Spot : Attributes : floor number, spot number, spot type, spot status, vehicle reference
-//                                          : Behaviours : getSpotStatus(), blockSpot(), freeSpot()
-//                           : Ticket : Attributes : ticketID, entry time, exit time, spot reference, vehicle reference
-//                           : Parking System Manager : Attributes : List of buildings, List of Tickets
-//                                             : Behaviours : findAndAssignSpot(), generateTicket(), validateTicket(), revokeTicket(), totalCars(), totalBikes(), getTotalTickets()
-//                           : Vehicle : vehicle number, vehicle type
-//                           : Spot Type : CarSpot, BikeSpot
-//                           : Vehicle Type : Car, Bike
-//                           : Spot status : Free, Occupied
+// Step 3 : Domain Modelling : Entities : Class : Building, Floors, Parking Spots, Ticket
+//                                      : Interface : Payment Provider, Spot Allocation Strategy & Pricing Strategy
+//                                      : Abstract Class : Vehicle, Gates
+//                                      : Enums : Spot Type, Spot Status, Ticket Status, Vehicle Type
+//                           : Building Class : State : Building number, list of floors, list of gates
+//                                            : Behaviours : addFloor(), removeFloor(), addGate(), removeGate(), getTotalCapacity()
+//                           : Floor Class : State : Floor Number, list of parking spots
+//                                         : Behaviours : addParkingSpot(), removeParkingSpot(), getFloorCapacity()
+//                           : Parking Spots Class : State : spot number, spot type, spot status
+//                                                 : Behaviours : occupySpot(), vacateSpot()
+//                           : Ticket Class : State : ticket ID, parking spot reference, vehicle reference, entry time, exit time, ticket status, amount
+//                                          : Behaviours : setTicketStatus()
+//                           : Payment Provider Interface : processPayment()
+//                                                        : Concrete Classes : UPIPaymentProvider, CCPaymentProvider & CashPaymentProvider
+//                           : Spot Allocation Strategy Interface : findSpot()
+//                                                                : Concrete Classes : FirstFreeSpot
+//                           : Pricing Strategy Interface : finalPrice()
+//                                                        : Concrete Classes : FestivePriceStrategy, WeekendPriceStrategy & WeekdayPriceStrategy
+//                           : Vehicle Abstract Class : State : vehicle number, vehicle type
+//                                                    : Behaviour : None
+//                                                    : Implementation Classes : Car, Bike
+//                           : Gate Abstract Class : State : gate number
+//                                                 : Implementation Classes : Entry Gate : State : No state
+//                                                                                       : Behaviour : enterVehicle()
+//                                                                          : Exit Gate : State : no state
+//                                                                                      : Behaviour : exitVehicle()
+//                           : Parking Lot Manager : State : List of buildings, Map of active tickets, Spot allocation strategy, pricing strategy, payment provider
+//                                                 : Behaviour : parkVehicle(), exitVehicle(), getTotalCapacity(), getAllFreeSpots(), getAllOccupiedSpots()
+//                           : Spot Type Enum : CAR_SPOT, BIKE_SPOT
+//                           : Spot Status Enum : FREE & OCCUPIED
+//                           : Ticket Status Enum : ACTIVE, PAID
+//                           : Vehicle Type : CAR, BIKE
 
-// Step 4 : Parking Building : (Composition Has-A) Building Floors & One-To-Many
-//                           : (Composition Has-A) Building Gates & One-To-Many
-//        : Building Gate : (Association Has-A) Parking System Manager & Many-To-One
-//        : Entry Gate : (Is-A) Building Gate
-//        : Exit Gate : (Is-A) Building Gate
-//                    : (Association Uses-A) Payment Provider & One-To-One
-//        : Floors : (Composition Has-A) Parking Spots & One-To-Many
-//        : Parking Spot : (Has-A) Vehicle & One-To-One
-//        : Ticket : (Association Uses-A) Parking Spot & One-To-One
-//                 : (Association Uses-A) Vehicle & One-To-One
-//        : Parking System Manager : (Aggregation Has-A) Parking Buildings & One-To-Many
-//                                 : (Aggregation Has-A) List of Tickets & One-To-Many
-//        : Car Vehicle : (Is-A) Vehicle
-//        : Bike Vehicle : (Is-A) Vehicle
-
-// Step 5 : Flow 1 : Driver arrived at the entry gate with vehicle
-//                 : Entry gate called enterVehicle() method inside it
-//                 : enterVehicle() internally called the Parking System Manager which further validates the vehicle & look for available spots in the building & if available it finally generates a ticket & blocks that spot and mark as occupied
-//                 : And this ticket is returned to the parking manager and it gets stored in the list of tickets
-//        : Flow 2 : Driver came back and reached the exit gate!
-//                 : And now at the exit gate, the parking system manager verified the vehicle number and revoked the ticket!
-//                 : And also freed up the parking spot allocated to that ticket
+// Step 4 : Relationship Modelling : Building Class : (Composition Has-A) Floor & One-To-Many
+//                                                  : (Composition Has-A) Gate & One-To-Many
+//                                 : Floor : (Composition Has-A) Parking Spot & One-To-Many
+//                                 : Ticket : (Association Has-A) Vehicle & One-To-One
+//                                          : (Association Has-A) Parking Spot & One-To-One
+//                                 : Parking Lot Manager : (Composition Has-A) Buildings & One-To-Many
+//                                                       : (Aggregation Has-A) Tickets & One-To-Many
+//                                                       : (Association Has-A) Spot Allocation Strategy & One-To-Many
+//                                                       : (Association Has-A) Pricing Strategy & One-To-Many
+//                                                       : (Dependency Uses-A) Payment Provider & No Cardinality
+//                                 : Car : (Is-A) Vehicle
+//                                 : Bike : (Is-A) Vehicle
+//                                 : Entry Gate : (Is-A) Gate
+//                                 : Exit Gate : (Is-A) Gate
